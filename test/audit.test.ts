@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -63,6 +63,16 @@ describe("audit sinks", () => {
       assert.equal(record.time, FIXED_TIME.toISOString());
       assert.equal(record.backend, "local");
     }
+    assert.equal((await stat(path)).mode & 0o777, 0o600);
+  });
+
+  it("the file sink tightens permissions on an existing file", async () => {
+    const path = await tempPath("audit.jsonl");
+    await writeFile(path, "", { mode: 0o644 });
+    const auditor = new Auditor(new FileAuditSink({ path }), new Redactor(), () => FIXED_TIME);
+
+    await auditor.record(input);
+
     assert.equal((await stat(path)).mode & 0o777, 0o600);
   });
 

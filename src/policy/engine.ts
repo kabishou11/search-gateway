@@ -14,6 +14,8 @@ const SITE_OPERATOR = /\bsite:([^\s]+)/gi;
 const URL_TOKEN = /\bhttps?:\/\/[^\s<>"']+/gi;
 // Host-shaped words such as `sharepoint.corp.example`. Lookarounds keep email domains out.
 const BARE_HOST = /(?<![@\w.-])(?:[a-z0-9-]+\.)+[a-z]{2,63}(?![\w-])/gi;
+// The domain of an email is a non-explicit target: held against the deny list only.
+const EMAIL_HOST = /\b[A-Za-z0-9._%+'-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})/gi;
 const TRAILING_PUNCTUATION = /[.,;:!?)\]'"]+$/;
 
 /** Parses an http(s) URL, or returns null for anything else. */
@@ -31,8 +33,9 @@ export function parseHttpUrl(target: string): URL | null {
  * Extracts the hostnames a query refers to.
  *
  * Explicit targets (`site:docs.example.org`, a full URL) are held against both the
- * deny list and the allow list. Host-shaped words that merely appear in the text are
- * only held against the deny list, so that `index.html` does not fail an allow-list policy.
+ * deny list and the allow list. Host-shaped words that merely appear in the text, and
+ * the domain of an email address, are only held against the deny list, so that
+ * `index.html` or `bob@gmail.com` does not fail an allow-list policy.
  */
 export function extractDomainTargets(query: string): DomainTarget[] {
   const targets: DomainTarget[] = [];
@@ -69,6 +72,10 @@ export function extractDomainTargets(query: string): DomainTarget[] {
 
   for (const match of query.matchAll(BARE_HOST)) {
     add(match[0] ?? "", false);
+  }
+
+  for (const match of query.matchAll(EMAIL_HOST)) {
+    add(match[1] ?? "", false);
   }
 
   return targets;

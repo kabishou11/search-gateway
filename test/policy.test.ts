@@ -76,6 +76,14 @@ describe("policy engine", () => {
       assert.equal(decision.reason, "query_domain_denied");
     });
 
+    it("denies a query whose email address is on a denied domain", () => {
+      const decision = engine({ domains: { deny: ["corp.example"] } }).checkQuery(
+        "write to bob@wiki.corp.example about the plan",
+      );
+      assert.equal(decision.decision, "deny");
+      assert.equal(decision.reason, "query_domain_denied");
+    });
+
     it("denies a query containing a denied term and cites the rule instead of echoing the term", () => {
       const decision = engine({ query: { denyTerms: ["project phoenix"] } }).checkQuery(
         "budget for Project Phoenix 2026",
@@ -176,6 +184,13 @@ describe("policy engine", () => {
     it("does not treat an email address as a domain target", () => {
       const decision = engine({ domains: { allow: ["docs.example.org"] } }).checkQuery(
         "docs for bob@gmail.com site:docs.example.org",
+      );
+      assert.deepEqual(decision, allow("query"));
+    });
+
+    it("does not treat an email domain as an explicit allow-list target", () => {
+      const decision = engine({ domains: { allow: ["docs.example.org"] } }).checkQuery(
+        "write to bob@gmail.com about caching",
       );
       assert.deepEqual(decision, allow("query"));
     });

@@ -146,7 +146,7 @@ export function asString(value: unknown): string {
 export function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
+    return (url.protocol === "http:" || url.protocol === "https:") && url.username.length === 0 && url.password.length === 0;
   } catch {
     return false;
   }

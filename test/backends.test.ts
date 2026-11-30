@@ -176,6 +176,24 @@ describe("Brave Search adapter", () => {
     assert.match(calls[0]?.url ?? "", /count=20$/);
   });
 
+  it("drops result URLs that embed credentials", async () => {
+    const { fetchFn } = mockFetch(() => ({
+      body: {
+        web: {
+          results: [
+            { title: "Secret", url: "https://user:pass@a.example/cache", description: "no" },
+            { title: "Cache", url: "https://a.example/cache", description: "a cache" },
+          ],
+        },
+      },
+    }));
+    const backend = createBackend("brave", { apiKey: "k" }, { env: {}, fetchFn });
+
+    const hits = await backend.search({ query: "caching guide", limit: 3 });
+
+    assert.deepEqual(hits, [{ url: "https://a.example/cache", title: "Cache", snippet: "a cache" }]);
+  });
+
   it("fails closed when no API key is available", () => {
     assert.throws(
       () => createBackend("brave", { apiKeyEnv: "BRAVE_API_KEY" }, { env: {} }),
@@ -259,6 +277,8 @@ describe("local index adapter", () => {
       ["https://docs.example.org/caching", "https://docs.example.org/proxy"],
     );
     assert.ok((hits[0]?.snippet.length ?? 0) > 0);
+    assert.equal(hits[0]?.title, "Caching guide");
+    assert.match(hits[0]?.snippet ?? "", /How to configure caching/);
   });
 
   it("returns nothing when no term matches", async () => {
@@ -288,6 +308,13 @@ describe("local index adapter", () => {
   it("rejects an entry without a URL", async () => {
     const indexPath = await writeIndex([{ title: "A" }]);
     assert.throws(() => createBackend("local", { indexPath }, {}), ConfigError);
+  });
+
+  it("rejects an entry whose URL embeds credentials or is not http(s)", async () => {
+    for (const url of ["https://user:pass@docs.example.org/a", "file:///etc/passwd", "javascript:alert(1)"]) {
+      const indexPath = await writeIndex([{ url, title: "A", text: "caching" }]);
+      assert.throws(() => createBackend("local", { indexPath }, {}), ConfigError);
+    }
   });
 });
 

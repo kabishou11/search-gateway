@@ -31,6 +31,7 @@ interface HarnessOptions {
   script?: Script;
   limits?: Partial<FetchLimits>;
   rateLimit?: { intervalMs: number; burst: number; maxWaitMs: number };
+  allowUrl?: (url: string) => { ok: true } | { ok: false; detail: string };
 }
 
 function makeHarness(options: HarnessOptions = {}) {
@@ -84,6 +85,7 @@ function makeHarness(options: HarnessOptions = {}) {
     },
     userAgent: "search-gateway-test",
     now: () => new Date(clock),
+    allowUrl: options.allowUrl,
   });
   return { fetcher, calls, slept, limiter };
 }
@@ -119,7 +121,7 @@ describe("bounded page fetch", () => {
   });
 
   it("fails closed when robots.txt cannot be retrieved", async () => {
-    for (const robots of [{ status: 503, body: "" }, "error"] as const) {
+    for (const robots of [{ status: 503, body: "" }, { status: 401, body: "" }, { status: 403, body: "" }, "error"] as const) {
       const { fetcher, calls } = makeHarness({ script: { robots } });
 
       const outcome = await fetcher.fetch("https://docs.example.org/guide");
@@ -190,6 +192,26 @@ describe("bounded page fetch", () => {
 
     assert.equal(outcome.httpStatus, 404);
     assert.ok(!outcome.detail.includes("secret body"));
+  });
+
+  it("refuses a redirect that lands on a denied domain before requesting it", async () => {
+    const { fetcher, calls } = makeHarness({
+      script: {
+        pages: {
+          "/old": { status: 301, headers: { location: "https://pastebin.com/secret" }, body: "" },
+          "/secret": { status: 200, headers: { "content-type": "text/html" }, body: PAGE_HTML },
+        },
+      },
+      allowUrl: (url) =>
+        new URL(url).hostname === "pastebin.com"
+          ? { ok: false, detail: "Blocked by policy: url_domain_denied" }
+          : { ok: true },
+    });
+
+    const outcome = await fetcher.fetch("https://docs.example.org/old");
+
+    expectFailure(outcome, "policy_denied");
+    assert.ok(calls.every((url) => new URL(url).hostname !== "pastebin.com"), "the denied host was requested");
   });
 
   it("follows redirects within the limit and records the final URL", async () => {

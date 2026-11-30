@@ -45,6 +45,8 @@ export class FileAuditSink implements AuditSink {
       await mkdir(dirname(this.options.path), { recursive: true, mode: 0o700 });
       const handle = await open(this.options.path, "a", 0o600);
       try {
+        // `mode` on open only applies when the file is created; tighten an existing file too.
+        await handle.chmod(0o600);
         await handle.writeFile(line);
       } finally {
         await handle.close();

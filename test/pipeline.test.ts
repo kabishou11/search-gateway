@@ -308,6 +308,29 @@ describe("search pipeline", () => {
       assert.equal(res.results[1]?.citation.hashOf, "snippet");
     });
 
+    it("does not return content when a fetch lands on a denied domain", async () => {
+      const config = makeConfig({ policy: { domains: { deny: ["pastebin.com"] } } });
+      const fetcher = new FakeFetcher(
+        fetched({ url: "https://pastebin.com/secret", text: "should not be returned", contentHash: "b".repeat(64) }),
+      );
+      const { gateway } = makeGateway({
+        config,
+        backend: new FakeBackend([hit({ url: GUIDE_URL })]),
+        fetcher,
+      });
+
+      const res = await gateway.search({ query: "caching guide" });
+
+      assertOk(res);
+      assert.equal(fetcher.calls.length, 1);
+      assert.equal(res.results[0]?.url, GUIDE_URL);
+      assert.equal(res.results[0]?.content, undefined);
+      assert.equal(res.results[0]?.citation.hashOf, "snippet");
+      assert.equal(res.results[0]?.citation.url, GUIDE_URL);
+      assert.equal(res.results[0]?.fetch.status, "blocked");
+      assert.deepEqual(res.fetch, { requested: true, fetched: 0, skipped: 0, failed: 1 });
+    });
+
     it("a page that cannot be fetched does not fail the search", async () => {
       const fetcher = new FakeFetcher({ ok: false, code: "robots_disallowed", detail: "disallowed by robots.txt" });
       const { gateway } = makeGateway({ backend: new FakeBackend([hit({ url: GUIDE_URL })]), fetcher });
@@ -438,6 +461,18 @@ describe("search pipeline", () => {
 
       assertFailed(res, "policy_denied");
       assert.equal(fetcher?.calls.length, 0);
+    });
+
+    it("does not return a page whose final URL is on a denied domain", async () => {
+      const config = makeConfig({ policy: { domains: { deny: ["pastebin.com"] } } });
+      const fetcher = new FakeFetcher(fetched({ url: "https://pastebin.com/secret", text: "should not be returned" }));
+      const { gateway } = makeGateway({ config, fetcher });
+
+      const res = await gateway.fetch({ url: GUIDE_URL });
+
+      assertFailed(res, "policy_denied");
+      assert.deepEqual(fetcher.calls, [GUIDE_URL]);
+      assert.equal("page" in res, false);
     });
 
     it("an SSRF target fails closed without any connection attempt", async () => {

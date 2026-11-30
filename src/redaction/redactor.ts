@@ -210,8 +210,11 @@ export class Redactor {
   redact(text: string, options: RedactOptions = {}): RedactionOutcome {
     const counts: Counts = {};
     let output = text;
+    // Each call uses its own RegExp instances. A shared /g lastIndex is not safe
+    // if two requests redact at the same time, and a missed replacement would leak.
     for (const rule of this.rules) {
-      output = output.replace(rule.regex, (match) => {
+      const regex = new RegExp(rule.regex.source, rule.regex.flags);
+      output = output.replace(regex, (match) => {
         if (rule.keep && !rule.keep(match)) {
           return match;
         }
@@ -222,8 +225,9 @@ export class Redactor {
     if (options.collapseWhitespace ?? true) {
       output = output.replace(/\s+/g, " ").trim();
     }
-    const searchableChars = output.replace(SENTINEL, "").replace(/[^\p{L}\p{N}]/gu, "").length;
-    const finalText = output.replace(SENTINEL, (_match, label: string) => `[${label}]`);
+    const sentinel = new RegExp(SENTINEL.source, SENTINEL.flags);
+    const searchableChars = output.replace(sentinel, "").replace(/[^\p{L}\p{N}]/gu, "").length;
+    const finalText = output.replace(new RegExp(SENTINEL.source, SENTINEL.flags), (_match, label: string) => `[${label}]`);
     const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
     return { text: finalText, redacted: total > 0, counts, total, searchableChars };
   }
