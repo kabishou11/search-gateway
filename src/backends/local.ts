@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { LocalBackendConfig } from "../config.js";
 import { ConfigError } from "../errors.js";
 import type { BackendHit, BackendQuery, SearchBackend } from "../types.js";
+import { isHttpUrl } from "./http.js";
 
 /**
  * First-party adapter for an intranet or local index.
@@ -21,6 +22,9 @@ interface IndexedDocument {
   title: string;
   text: string;
   keywords: string[];
+  titleLower: string;
+  textLower: string;
+  keywordsLower: string[];
 }
 
 const SNIPPET_CHARS = 300;
@@ -41,13 +45,13 @@ function searchTerms(query: string): string[] {
 
 function score(document: IndexedDocument, term: string): number {
   let points = 0;
-  if (document.title.includes(term)) {
+  if (document.titleLower.includes(term)) {
     points += 5;
   }
-  if (document.keywords.some((keyword) => keyword === term || (term.length >= 3 && keyword.includes(term)) || (keyword.length >= 3 && term.includes(keyword)))) {
+  if (document.keywordsLower.some((keyword) => keyword === term || (term.length >= 3 && keyword.includes(term)) || (keyword.length >= 3 && term.includes(keyword)))) {
     points += 3;
   }
-  if (document.text.includes(term)) {
+  if (document.textLower.includes(term)) {
     points += 1;
   }
   return points;
@@ -83,22 +87,30 @@ export function loadLocalIndex(path: string): IndexedDocument[] {
     if (url.length === 0) {
       throw new ConfigError(`local index entry ${index} has no "url": ${path}`);
     }
+    if (!isHttpUrl(url)) {
+      throw new ConfigError(
+        `local index entry ${index} must have an http(s) URL without embedded credentials: ${path}`,
+      );
+    }
+    const title = typeof entry.title === "string" ? entry.title : "";
+    const text = typeof entry.text === "string" ? entry.text : "";
+    const keywords = Array.isArray(entry.keywords)
+      ? entry.keywords.filter((keyword): keyword is string => typeof keyword === "string")
+      : [];
     return {
       url,
-      title: typeof entry.title === "string" ? entry.title : "",
-      text: typeof entry.text === "string" ? entry.text : "",
-      keywords: Array.isArray(entry.keywords) ? entry.keywords.filter((keyword): keyword is string => typeof keyword === "string") : [],
+      title,
+      text,
+      keywords,
+      titleLower: title.toLowerCase(),
+      textLower: text.toLowerCase(),
+      keywordsLower: keywords.map((keyword) => keyword.toLowerCase()),
     };
   });
 }
 
 export function createLocalBackend(config: LocalBackendConfig): SearchBackend {
-  const documents = loadLocalIndex(config.indexPath).map((document) => ({
-    ...document,
-    title: document.title.toLowerCase(),
-    text: document.text.toLowerCase(),
-    keywords: document.keywords.map((keyword) => keyword.toLowerCase()),
-  }));
+  const documents = loadLocalIndex(config.indexPath);
 
   return {
     type: "local",

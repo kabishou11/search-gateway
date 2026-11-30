@@ -136,6 +136,18 @@ describe("redactor", () => {
     }
   });
 
+  it("redacts consistently when many calls run at the same time", async () => {
+    const redactor = new Redactor([]);
+    const secret = "sk-live-9f3bQ7xLm2Rt8Vz4Hd6Yc1Nb0Ga5Es3Pr7Uw";
+    const results = await Promise.all(
+      Array.from({ length: 40 }, () => Promise.resolve(redactor.redact(`reach me at alice.wu@corp.example.com with ${secret}`))),
+    );
+    for (const result of results) {
+      assert.equal(result.text, "reach me at [EMAIL] with [SECRET]");
+      assert.equal(result.redacted, true);
+    }
+  });
+
   describe("fail closed on bad configuration", () => {
     it("rejects a pattern that does not compile", () => {
       assert.throws(() => new Redactor([{ label: "X", pattern: "(" }]), ConfigError);

@@ -39,7 +39,7 @@ const NAMED_ENTITIES: Record<string, string> = {
 const ENTITY = /&(?:#(\d{1,7})|#x([0-9a-fA-F]{1,6})|([a-z][a-z0-9]{1,31}));/gi;
 
 function decodeEntities(text: string): string {
-  return text.replace(ENTITY, (whole, decimal: string | undefined, hex: string | undefined, name: string | undefined) => {
+  return text.replace(new RegExp(ENTITY.source, ENTITY.flags), (whole, decimal: string | undefined, hex: string | undefined, name: string | undefined) => {
     if (decimal !== undefined) {
       return safeFromCodePoint(Number(decimal));
     }

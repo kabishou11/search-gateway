@@ -57,6 +57,15 @@ describe("G. Tavily defaults", () => {
     assert.equal(calls.length, 0);
   });
 
+  it("can be constructed without an API key while closed, and still sends nothing", async () => {
+    const { calls, fetchFn } = mockFetch();
+    const backend = createBackend("tavily", { apiKeyEnv: "TAVILY_API_KEY" }, { env: {}, fetchFn });
+
+    await assert.rejects(backend.search(QUERY), (err: unknown) => err instanceof ConfigError && /training/i.test(err.message));
+
+    assert.equal(calls.length, 0);
+  });
+
   it("still needs an API key once the operator has confirmed the contractual opt-out", () => {
     assert.throws(
       () => createBackend("tavily", { apiKeyEnv: "TAVILY_API_KEY", trainingOptOutConfirmed: true }, { env: {} }),

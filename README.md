@@ -42,7 +42,7 @@ A policy pack is a handful of lists and limits, evaluated before anything is sen
 | Key | Effect |
 | --- | --- |
 | `policy.domains.allow` | When non-empty, only results and fetches on these domains are allowed. A query that explicitly targets another domain (with `site:` or a URL) is refused. |
-| `policy.domains.deny` | Domains that are never searched for, returned, or fetched. Results on them are dropped before anyone sees them. |
+| `policy.domains.deny` | Domains that are never searched for, returned, or fetched, including when they appear as a bare host or as the domain of an email address. Results on them are dropped before anyone sees them. |
 | `policy.sources.allow` / `policy.sources.deny` | Backend types that may be used, independent of what is configured. |
 | `policy.query.deny_terms` | Case-insensitive substrings that refuse a query outright. |
 | `policy.query.max_length` | Longer queries are refused, not truncated. |
@@ -78,8 +78,8 @@ Details are under [Backends](#backends).
 
 The top results of a search can be fetched so that their citations carry a content hash. This is the gateway's server-side request forgery (SSRF) boundary, and every fetch is bounded and guarded, with every redirect hop guarded again:
 
-- **Destination check.** Only `http` and `https`. URLs with embedded credentials are refused. Loopback, private, link-local (including cloud metadata addresses), carrier-grade NAT, multicast and reserved ranges are refused for IPv4 and IPv6 alike, as are `localhost` and single-label or `.local` / `.internal` names. A hostname is resolved first and refused if any address it resolves to is non-public; the connection is then pinned to the addresses that were checked, so a second lookup cannot change the answer.
-- **robots.txt.** Checked per site, with wildcard and longest-match rules and `Crawl-delay` support. A robots.txt that cannot be retrieved is treated as "nothing may be fetched".
+- **Destination check.** Only `http` and `https`. URLs with embedded credentials are refused. Loopback, private, link-local (including cloud metadata addresses), carrier-grade NAT, multicast and reserved ranges are refused for IPv4 and IPv6 alike, as are `localhost` and single-label or `.local` / `.internal` names. A hostname is resolved first and refused if any address it resolves to is non-public; the connection is then pinned to the addresses that were checked, so a second lookup cannot change the answer. Each hop, including redirects, is also held against the domain policy, so an allowed page cannot be used to retrieve a denied one.
+- **robots.txt.** Checked per site, with wildcard and longest-match rules and `Crawl-delay` support. A missing robots.txt (`404` or `410`) is treated as unrestricted. If the file cannot be read (`401`, `403`, `429`, a server error, or a network failure), nothing is fetched from that site.
 - **Rate limit.** One token bucket per host, with a configurable interval, burst and maximum wait. A request that would wait longer is refused, not queued without bound.
 - **Size and time.** A byte limit per page, counted before and after decompression, a timeout for the whole exchange, a redirect limit, and a limit on extracted text.
 - **Content types.** HTML, XHTML and `text/*` are rendered to text. Other types are refused.
@@ -175,7 +175,7 @@ A refused request comes back as a tool error whose structured content holds the 
 | `fetch.max_pages` | `3` | Pages attempted per search |
 | `fetch.timeout_ms` | `10000` | For the whole exchange |
 | `fetch.max_bytes` | `1048576` | Per page |
-| `fetch.max_redirects` | `3` | Each hop is checked again |
+| `fetch.max_redirects` | `3` | Each hop is checked again for SSRF, robots.txt and domain policy |
 | `fetch.max_text_chars` | `20000` | Of extracted text per page |
 | `fetch.robots_cache_ms` | `3600000` | Per site |
 | `fetch.rate_limit.interval_ms` / `burst` / `max_wait_ms` | `1000` / `2` / `5000` | Per host |
@@ -190,7 +190,7 @@ Unknown keys, values out of range, patterns that do not compile, a selected back
 
 The adapter calls the instance's JSON API (`/search?format=json`) and passes the engine allowlist with every request. It keeps only hits produced by allow-listed engines. The JSON output format must be enabled on the instance (`search.formats` in its `settings.yml`); otherwise the instance answers `403`, and the gateway reports that as the cause.
 
-The adapter never requests a results page itself, and it refuses to configure an engine that obtains results by doing so: `google`, `bing`, `baidu`, `yandex` and `duckduckgo` are rejected as engine names. Other engines are your responsibility; choose ones whose terms you can meet.
+The adapter never requests a results page itself, and it refuses to configure an engine that obtains results by doing so. `google`, `bing`, `baidu` and `yandex` are rejected as engine names, and so is `duckduckgo`, whose SearXNG engine works by retrieving that engine's results page. Other engines are your responsibility; choose ones whose terms you can meet.
 
 #### Brave and Kagi
 
@@ -216,7 +216,7 @@ A JSON file, either a bare array or an object with a `documents` array:
 }
 ```
 
-`title`, `text` and `keywords` are matched against the query terms; `url` is required. The index is loaded when the backend is built, and a file that cannot be read or parsed stops the gateway from starting. Results pass through the same policy, fetch and audit stages as any other backend. `local-index.example.json` shows the shape.
+`title`, `text` and `keywords` are matched against the query terms, case-insensitively; the original title and text are what a result returns. `url` is required and must be an `http` or `https` URL without embedded credentials. The index is loaded when the backend is built, and a file that cannot be read or parsed stops the gateway from starting. Results pass through the same policy, fetch and audit stages as any other backend. `local-index.example.json` shows the shape.
 
 ### Audit sinks
 

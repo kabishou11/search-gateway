@@ -9,6 +9,7 @@ import { createMcpServer } from "./mcp/server.js";
 import type { McpServerOptions } from "./mcp/server.js";
 import { createGateway } from "./pipeline.js";
 import type { Gateway } from "./pipeline.js";
+import { PolicyEngine } from "./policy/engine.js";
 import { NAME, VERSION } from "./version.js";
 
 export { Auditor } from "./audit/auditor.js";
@@ -56,11 +57,20 @@ export function buildGateway(config: GatewayConfig, deps: BuildGatewayDeps = {})
     throw new BackendNotConfiguredError(`the default backend "${config.search.backend}" is not configured`);
   }
   const defaultBackend = createBackend(config.search.backend, defaultConfig, backendDeps);
+  const policy = new PolicyEngine(config.policy);
 
   return createGateway({
     config,
     backends: { [config.search.backend]: defaultBackend },
-    fetcher: buildPageFetcher(config.fetch, { now: deps.now }),
+    fetcher: buildPageFetcher(config.fetch, {
+      now: deps.now,
+      allowUrl: (url) => {
+        const decision = policy.checkUrl(url);
+        return decision.decision === "allow"
+          ? { ok: true }
+          : { ok: false, detail: `Blocked by policy: ${decision.reason}` };
+      },
+    }),
     auditSink: deps.auditSink,
     deps: backendDeps,
     now: deps.now,

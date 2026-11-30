@@ -12,13 +12,15 @@ import { asArray, asRecord, asString, collectHits, fetchJson, resolveApiKey, typ
  * and that is what it does until the operator confirms a contractual opt-out.
  */
 export function createTavilyBackend(config: TavilyBackendConfig, deps: BackendDeps = {}): SearchBackend {
-  const apiKey = resolveApiKey(config, "tavily", deps);
+  // The training default is checked before a key is required, so a closed adapter
+  // can be constructed and still guarantees that nothing is sent.
+  const apiKey = config.trainingOptOutConfirmed ? resolveApiKey(config, "tavily", deps) : undefined;
   const timeoutMs = deps.timeoutMs ?? config.timeoutMs;
 
   return {
     type: "tavily",
     async search(query: BackendQuery): Promise<BackendHit[]> {
-      if (!config.trainingOptOutConfirmed) {
+      if (!config.trainingOptOutConfirmed || apiKey === undefined) {
         throw new BackendNotConfiguredError(
           "Tavily backend is closed by default: Tavily's Search API offers no per-request switch against the use of queries " +
             "for training or service improvement. No query has been sent. To open it, confirm that your Tavily agreement " +

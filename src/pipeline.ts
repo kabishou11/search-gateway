@@ -134,7 +134,10 @@ function failureOf(id: string, error: GatewayError): GatewayFailure {
 
 /** Maps a page-fetch failure onto the status a caller sees for that result. */
 function toFetchStatus(outcome: Extract<PageFetchOutcome, { ok: false }>): FetchStatus {
-  const status: FetchStatusCode = outcome.code === "ssrf_blocked" ? "blocked" : (DIRECT_STATUSES.get(outcome.code) ?? "failed");
+  const status: FetchStatusCode =
+    outcome.code === "ssrf_blocked" || outcome.code === "policy_denied"
+      ? "blocked"
+      : (DIRECT_STATUSES.get(outcome.code) ?? "failed");
   const result: FetchStatus = { status };
   if (outcome.detail) {
     result.detail = outcome.detail;
@@ -367,22 +370,28 @@ class GatewayImpl implements Gateway {
             attempted += 1;
             const outcome = await fetchPage(fetcher, hit.url);
             if (outcome.ok) {
-              fetched += 1;
-              let pageText = outcome.page.text;
-              if (redactResults) {
-                const pageOutcome = this.redactResultText(pageText);
-                pageText = pageOutcome.text;
-                redactions = mergeCounts(redactions, pageOutcome.counts);
+              const finalPolicy = this.policy.checkUrl(outcome.page.url);
+              if (finalPolicy.decision === "deny") {
+                failed += 1;
+                result.fetch = { status: "blocked", detail: `Blocked by policy: ${finalPolicy.reason}` };
+              } else {
+                fetched += 1;
+                let pageText = outcome.page.text;
+                if (redactResults) {
+                  const pageOutcome = this.redactResultText(pageText);
+                  pageText = pageOutcome.text;
+                  redactions = mergeCounts(redactions, pageOutcome.counts);
+                }
+                result.content = pageText;
+                result.citation = {
+                  url: outcome.page.url,
+                  fetchedAt: outcome.page.fetchedAt,
+                  contentHash: outcome.page.contentHash,
+                  hashOf: "page",
+                  untrusted: true,
+                };
+                result.fetch = { status: "fetched" };
               }
-              result.content = pageText;
-              result.citation = {
-                url: outcome.page.url,
-                fetchedAt: outcome.page.fetchedAt,
-                contentHash: outcome.page.contentHash,
-                hashOf: "page",
-                untrusted: true,
-              };
-              result.fetch = { status: "fetched" };
             } else {
               failed += 1;
               result.fetch = toFetchStatus(outcome);
@@ -457,6 +466,10 @@ class GatewayImpl implements Gateway {
       const outcome = await fetchPage(fetcher, request.url);
       if (!outcome.ok) {
         throw fetchFailure(outcome);
+      }
+      const finalPolicy = this.policy.checkUrl(outcome.page.url);
+      if (finalPolicy.decision === "deny") {
+        throw this.denied(finalPolicy, context);
       }
 
       const page = this.config.redaction.results

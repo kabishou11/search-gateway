@@ -11,6 +11,7 @@ export type { Transport, TransportResponse };
 
 export type PageFetchFailureCode =
   | "ssrf_blocked"
+  | "policy_denied"
   | "robots_disallowed"
   | "rate_limited"
   | "too_large"
@@ -18,6 +19,9 @@ export type PageFetchFailureCode =
   | "http_error"
   | "too_many_redirects"
   | "transport_error";
+
+/** Destination check used for operator domain policy on every hop, including redirects. */
+export type DestinationCheck = { ok: true } | { ok: false; detail: string };
 
 export type PageFetchOutcome =
   | { ok: true; page: FetchedPage }
@@ -45,6 +49,8 @@ export interface PageFetcherOptions {
   /** How long a robots.txt that could not be retrieved is remembered before trying again. */
   robotsFailureTtlMs?: number;
   now?: () => Date;
+  /** Applied to every hop, including redirects, before any request is made to that URL. */
+  allowUrl?: (url: string) => DestinationCheck;
 }
 
 export interface FetcherConfig {
@@ -174,10 +180,11 @@ export class RobotsStore {
             : { allowed: true, failed: false, crawlDelaySeconds: rules.crawlDelaySeconds },
         );
       }
-      if (response.status >= 400 && response.status < 500) {
+      if (response.status === 404 || response.status === 410) {
         // The site publishes no robots.txt: nothing is disallowed.
         return done({ allowed: true, failed: false });
       }
+      // 401, 403, 429 and every other failure: the file could not be read, so nothing is fetched.
       return done({ allowed: false, failed: true });
     } catch (err) {
       if (err instanceof RateLimitError) {
@@ -249,6 +256,10 @@ export function createPageFetcher(options: PageFetcherOptions): PageFetcher {
           return failure("ssrf_blocked", check.detail);
         }
         const url = check.url;
+        const policy = options.allowUrl?.(url.toString());
+        if (policy && !policy.ok) {
+          return failure("policy_denied", policy.detail);
+        }
 
         try {
           const decision = await robots.check(url, check.addresses);
@@ -340,6 +351,7 @@ export interface BuildFetcherDeps {
   resolve?: Resolver;
   transport?: Transport;
   now?: () => Date;
+  allowUrl?: (url: string) => DestinationCheck;
 }
 
 /** Wires the production fetcher from configuration. Every dependency stays injectable. */
@@ -365,5 +377,6 @@ export function buildPageFetcher(config: FetcherConfig, deps: BuildFetcherDeps =
     },
     userAgent: config.userAgent,
     now,
+    allowUrl: deps.allowUrl,
   });
 }
