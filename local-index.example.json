@@ -1,0 +1,22 @@
+{
+  "documents": [
+    {
+      "url": "https://docs.example.org/caching",
+      "title": "Caching guide",
+      "text": "How to configure caching in front of the reverse proxy: cache keys, time to live, invalidation, and what must never be cached.",
+      "keywords": ["cache", "caching", "proxy", "ttl"]
+    },
+    {
+      "url": "https://docs.example.org/audit-log",
+      "title": "Audit log retention",
+      "text": "How long audit records are kept, who may read them, how they are exported to a collector, and what they never contain.",
+      "keywords": ["audit", "retention", "export"]
+    },
+    {
+      "url": "https://docs.example.org/access-requests",
+      "title": "Access requests",
+      "text": "How to request access to an internal system, who approves it, and how long an approval stays valid.",
+      "keywords": ["access", "approval", "request"]
+    }
+  ]
+}

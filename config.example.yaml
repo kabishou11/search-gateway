@@ -1,0 +1,125 @@
+# search-gateway example configuration.
+#
+# Copy to config.yaml and edit it. Relative paths are resolved against this file's
+# directory, so the gateway behaves the same from any working directory.
+# Keep API keys out of this file: the adapters read them from the environment.
+# Every key shown here is optional; omitting it keeps the value shown.
+
+policy:
+  # "deny" requires every query to target an allowed domain explicitly (with site: or a URL).
+  default: allow
+  domains:
+    # When non-empty, only results and fetches on these domains are allowed.
+    # A rule matches the domain and all of its subdomains. "*." is accepted and means the same.
+    allow: []
+    # Domains that are never searched for, returned, or fetched.
+    deny:
+      - pastebin.com
+      - "*.corp.example"
+  sources:
+    # Backend types that may be used. Empty means every configured backend.
+    allow: []
+    # Backend types that may never be used, even if configured.
+    deny: []
+  query:
+    # Case-insensitive substrings that block a query outright.
+    # The denial reports the rule's position, never the term itself.
+    deny_terms: []
+    # Longer queries are refused, not truncated.
+    max_length: 500
+
+backends:
+  # Local or intranet index: a JSON file you produce by whatever means suits you.
+  # Needs no network access and no key, which also makes it the backend the smoke check uses.
+  local:
+    index_path: ./local-index.example.json
+
+  # Your own SearXNG instance. Enable the JSON output format on the instance
+  # (search.formats in its settings.yml), otherwise it answers 403.
+  # Only the engines listed here are queried. Engines that scrape a search engine's
+  # results page (google, bing, baidu, yandex, duckduckgo) are refused.
+  # searxng:
+  #   base_url: http://searx.internal.example:8080
+  #   engines: [wikipedia, openalex, wikidata]
+  #   categories: [general]
+  #   language: en
+  #   timeout_ms: 10000
+
+  # Official search APIs, billed to keys of your own. Each key is read from the
+  # environment variable named by api_key_env. Set `api_key` instead only where the
+  # environment cannot be used; the environment wins when both are set.
+  # brave:
+  #   api_key_env: BRAVE_API_KEY
+  # kagi:
+  #   api_key_env: KAGI_API_KEY
+
+  # Tavily needs one more decision from you. Its Search API has no per-request switch
+  # against the use of queries for training or service improvement; whether queries are
+  # so used is settled by contract. The adapter therefore stays closed and sends nothing
+  # until you confirm that your agreement excludes such use.
+  # tavily:
+  #   api_key_env: TAVILY_API_KEY
+  #   training_opt_out_confirmed: false
+
+search:
+  # Which configured backend answers by default. Required when more than one is configured.
+  backend: local
+  # Results returned per search (1 to 50).
+  limit: 10
+
+redaction:
+  # Rules for internal identifiers: ticket keys, employee numbers, project codes,
+  # internal hostnames. Each match becomes an "[LABEL]" placeholder before anything
+  # leaves the process. Use prefixes specific to your organization; a generic rule
+  # such as [A-Z]+-\d+ would also replace ordinary terms like SHA-256.
+  # Built-in rules already cover email addresses, phone numbers in international
+  # form, credential-shaped tokens, API keys, payment card numbers and private IPs.
+  patterns:
+    - label: TICKET
+      pattern: '\b(?:PROJ|OPS|SEC)-\d{1,6}\b'
+    - label: EMPLOYEE
+      pattern: '\bEMP-\d{4,8}\b'
+  # Also redact snippets and fetched page text on the way back in.
+  results: false
+
+fetch:
+  # Fetch the top result pages so citations can carry a content hash.
+  enabled: true
+  # Pages fetched per search. Each is one bounded, policy-checked, robots-checked request.
+  max_pages: 3
+  timeout_ms: 10000
+  # Maximum bytes kept per page, counted before and after decompression.
+  max_bytes: 1048576
+  max_redirects: 3
+  # Maximum characters of extracted text returned per page.
+  max_text_chars: 20000
+  # How long a robots.txt answer is remembered per site.
+  robots_cache_ms: 3600000
+  rate_limit:
+    # One request per host per interval once the burst is used up.
+    interval_ms: 1000
+    burst: 2
+    # A request that would wait longer than this is refused instead of queueing.
+    max_wait_ms: 5000
+  # Identify the gateway to the sites it fetches from. A contact address is good practice.
+  user_agent: search-gateway/0.1.0
+
+audit:
+  # none | file | http
+  #
+  # Records hold the minimized query (only when one was actually sent) plus metadata:
+  # policy decision, rule positions, backend, timestamps, counts and citation hashes.
+  # The original query is never recorded. Result URLs are not recorded either.
+  sink: none
+  #
+  # file: one JSON record per line, created with owner-only permissions.
+  # file:
+  #   path: ./audit/audit.jsonl
+  #
+  # http: each record posted as JSON to a collector you operate.
+  # A record that cannot be delivered fails the request that produced it.
+  # http:
+  #   url: https://audit-collector.internal.example/ingest
+  #   headers:
+  #     x-audit-token: replace-me
+  #   timeout_ms: 5000
