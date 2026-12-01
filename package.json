@@ -30,6 +30,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "npm run typecheck && node --import tsx --test test/*.test.ts",
     "smoke": "tsx scripts/smoke.ts",
+    "stdio": "tsx scripts/stdio-client.ts",
     "start": "tsx src/bin.ts"
   },
   "dependencies": {

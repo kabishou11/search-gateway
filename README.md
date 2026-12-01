@@ -125,7 +125,10 @@ Records go where you say: nowhere (the default), a local file, or an HTTP collec
 npm install
 npm test        # type-checks the sources, tests and scripts, then runs the test suite
 npm run smoke   # loads the example configuration, connects an MCP client, runs two searches
+npm run stdio   # starts the server over stdio as a host does and runs the same two searches from a client
 ```
+
+`npm run stdio` runs `scripts/stdio-client.ts`, a small client that launches `src/bin.ts` as a child process and talks to it with the SDK's stdio client transport. It needs no network access and no key, and exits 0 when the round-trip behaves.
 
 ### Run
 
@@ -264,7 +267,7 @@ Every dependency is injectable at this level: backends, the page fetcher, the au
 | G. Tavily training default | `test/tavily.test.ts` |
 | H. No results-page scraping provider | `test/registry.test.ts` |
 
-The suite also covers the bounded fetch (robots.txt, rate limits, byte and time limits, redirects), every audit sink, configuration validation, the MCP tool surface end to end, and this repository's own hygiene.
+The suite also covers the bounded fetch (robots.txt, rate limits, byte and time limits, redirects), every audit sink, configuration validation, the MCP tool surface end to end, the stdio entry started as a child process (`test/stdio.test.ts`), and this repository's own hygiene.
 
 ## What this is not
 
