@@ -1,5 +1,7 @@
 # search-gateway
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/kabishou11/search-gateway)](https://m8ven.ai/mcp/kabishou11/search-gateway?s=readme)
+
 **Self-hosted Web Search MCP for data-sensitive agents: policy-controlled egress, PII-minimized queries, and audited citations — official APIs or your own SearXNG, never search-engine scraping.**
 
 `search-gateway` sits between an agent and the places its searches would otherwise go. Every search runs through one pipeline, in a fixed order: a policy decision, query minimization, the selected backend, a bounded and guarded fetch of result pages, optional result-side redaction, and an audit record. It ends in citations that carry a URL, a fetch time and a content hash. The gateway speaks the Model Context Protocol (MCP) over stdio and can also be embedded as a library.
