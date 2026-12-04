@@ -44,6 +44,20 @@ describe("MCP tool surface", () => {
     assert.ok(search?.outputSchema, "the search tool needs an output schema");
   });
 
+  it("declares all four annotation hints as booleans on both tools", async () => {
+    const { gateway } = makeGateway({ fetcher: null });
+    const { client } = await connect(gateway);
+
+    const { tools } = await client.listTools();
+
+    // Both tools only read from the outside world, so no hint is left for a client to default.
+    const hints = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
+    for (const name of ["search", "fetch"]) {
+      const annotations = tools.find((tool) => tool.name === name)?.annotations;
+      assert.deepEqual(annotations, hints, `${name} does not declare the four hints as booleans`);
+    }
+  });
+
   it("limits the backend argument to the configured backends", async () => {
     const config = makeConfig({
       backends: { local: { indexPath: "./index.json" }, kagi: { apiKeyEnv: "KAGI_API_KEY" } },

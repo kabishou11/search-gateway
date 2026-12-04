@@ -130,7 +130,7 @@ export function createMcpServer(gateway: Gateway, options: McpServerOptions = {}
           .describe("Fetch result pages for content hashes. Defaults to the configured setting."),
       },
       outputSchema: searchOutput,
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (args) => toolResult(await gateway.search({ query: args.query, backend: args.backend, limit: args.limit, fetch: args.fetch })),
   );
@@ -147,7 +147,7 @@ export function createMcpServer(gateway: Gateway, options: McpServerOptions = {}
         url: z.string().min(1).max(2048).describe("The http or https URL of the page."),
       },
       outputSchema: fetchOutput,
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (args) => toolResult(await gateway.fetch({ url: args.url })),
   );
